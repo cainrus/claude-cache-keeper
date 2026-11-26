@@ -1,6 +1,17 @@
 # claude-cache-keeper
 
-[![CI](https://github.com/cainrus/claude-cache-keeper/actions/workflows/ci.yml/badge.svg)](https://github.com/cainrus/claude-cache-keeper/actions/workflows/ci.yml)
+> **Moved to [cainrus/claude-ctx](https://github.com/cainrus/claude-ctx).** This repository is archived; cache-keeper
+> lives on there as the package `workspace/cache-keeper` of the plugin `ctx`, with its history. Switch with:
+>
+> ```sh
+> claude plugin uninstall cache-keeper@claude-cache-keeper
+> claude plugin marketplace add cainrus/claude-ctx
+> claude plugin install ctx@claude-ctx
+> ```
+>
+> The commands become `/ctx:done`, `/ctx:status` and `/ctx:ping`; the state dir `~/.claude-cache-keeper` and the
+> `CACHE_KEEPER_*` settings stay as they are.
+
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 Keeps the prompt cache of an idle [Claude Code](https://docs.claude.com/en/docs/claude-code) session warm, but only
