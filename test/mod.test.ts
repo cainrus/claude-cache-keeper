@@ -344,3 +344,21 @@ test('gate: a failing process run still lets the prompt through unchanged', asyn
   assert.deepEqual(seen, [undefined], 'next(e) ran once')
   assert.equal(personFacts(home), undefined)
 })
+
+test('gate: a hung process run does not stall later prompts - each person write is raced against its own timer', async () => {
+  const { home } = session()
+  const { $ } = fakeEngine(home, HIT)
+  // an engine that ignores timeoutMs and never answers; the module's timer is $.clock.after
+  $.process.run = () => new Promise<never>(() => {})
+  $.clock.after = ((_ms: number, fn: () => void) => {
+    const t = setTimeout(fn, 20)
+    return { cancel: () => clearTimeout(t) }
+  }) as never
+  const hooks = hooksOf()
+  const started = Date.now()
+  for (let i = 0; i < 2; i++) {
+    const { result } = await submit(hooks, $, home, { origin: { kind: 'composer' } })
+    assert.deepEqual(result, { text: 'hi' }, `prompt ${i + 1} reached next(e)`)
+  }
+  assert.ok(Date.now() - started < 2_000, 'the chain advanced on the module timer')
+})

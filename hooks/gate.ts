@@ -32,9 +32,26 @@ let personChain: Promise<void> = Promise.resolve()
 
 /** Notes a prompt of any origin, and whether the engine stamped it as the person's own; never throws. */
 export function recordPerson($: EngineInterface, person: boolean, command: string | undefined): Promise<void> {
-  const run = personChain.then(() => writePerson($, person, command))
+  const run = personChain.then(() => writePersonWithin($, person, command))
   personChain = run
   return run
+}
+
+// WARNING: the chain only advances when this settles, and every later prompt waits on it before next(e).
+// The engine may ignore timeoutMs (or $.session.id / $.clock.now may never answer), so the module races the
+// whole write against its own timer: a hung call costs at most PERSON_TIMEOUT_MS, not every later prompt.
+async function writePersonWithin($: EngineInterface, person: boolean, command: string | undefined): Promise<void> {
+  let timer: { cancel: () => void } | undefined
+  try {
+    await Promise.race([
+      writePerson($, person, command),
+      new Promise<void>(resolve => {
+        timer = $.clock.after(PERSON_TIMEOUT_MS, resolve)
+      }),
+    ])
+  } catch {} finally {
+    timer?.cancel()
+  }
 }
 
 async function writePerson($: EngineInterface, person: boolean, command: string | undefined): Promise<void> {

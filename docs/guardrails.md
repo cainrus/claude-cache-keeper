@@ -26,7 +26,7 @@ contributors and for agents editing the code: none of these may be removed or ch
 - [`src/transcript.ts:33`](../src/transcript.ts#L33) hooks/status.ts `ttlOfUsage` is the mod's copy of this rule (it also reads the flat form of a `turn.step` usage); keep the two in step (test/status.test.ts runs one table on both).
 - [`src/transcript.ts:55`](../src/transcript.ts#L55) sidechain (subagent) and synthetic entries are skipped: their usage is not the main thread's cache.
 - [`hooks/band.ts:145`](../hooks/band.ts#L145) a failure draws what the engine would: the band must never break a session.
-- [`hooks/gate.ts:62`](../hooks/gate.ts#L62) fail open: a timeout, a spawn failure or output that is not JSON lets the input through.
+- [`hooks/gate.ts:79`](../hooks/gate.ts#L79) fail open: a timeout, a spawn failure or output that is not JSON lets the input through.
 - [`hooks/keepalive.ts:34`](../hooks/keepalive.ts#L34) once a question is answered nothing arms until its turn's turn.complete: a fork's result would re-arm inside the turn.
 - [`hooks/keepalive.ts:152`](../hooks/keepalive.ts#L152) a turn ending under a fork in flight does not claim: the fork's own result re-arms.
 - [`hooks/keepalive.ts:185`](../hooks/keepalive.ts#L185) the same test as src/commands.ts isPingCommand (the mod cannot import it). A command's turn begins with its tag (seen on Claude Code 2.1.321); anchored at the start, so a message that merely quotes it is a message.
@@ -49,7 +49,7 @@ contributors and for agents editing the code: none of these may be removed or ch
 - [`src/state.ts:171`](../src/state.ts#L171) measured, a fork after /compact sent the compacted 42k uncached and wrote none of it; a wake turn would write it all, which the person's own next turn pays anyway.
 - [`src/transcript.ts:65`](../src/transcript.ts#L65) an error turn under another name has all-zero usage; reading it would zero the context.
 - [`hooks/gate.ts:13`](../hooks/gate.ts#L13) Node needs the `.ts` suffix under `npm test`, but the validator's compiler rejects it (TS5097) and reads no tsconfig of ours. @ts-ignore covers the next line only, so each import stays on one line.
-- [`hooks/gate.ts:101`](../hooks/gate.ts#L101) UserPromptSubmit never fires for a `!` command or a built-in slash command (measured on Claude Code 2.1.301), so they are gated here, at the turn's first model request; a refusal sends none.
+- [`hooks/gate.ts:118`](../hooks/gate.ts#L118) UserPromptSubmit never fires for a `!` command or a built-in slash command (measured on Claude Code 2.1.301), so they are gated here, at the turn's first model request; a refusal sends none.
 - [`hooks/keepalive.ts:18`](../hooks/keepalive.ts#L18) `$.model.fork` has no timeout of its own (anthropics/claude-code#101446).
 - [`hooks/keepalive.ts:123`](../hooks/keepalive.ts#L123) the engine does not raise a plugin's own compaction in its own hooks (measured: "skipped: re-entry"), so gate.ts never sees this one and `compacted` is reported from here.
 - [`bin/cache-keeper.sh:8`](../bin/cache-keeper.sh#L8) Claude Code brings no Node of its own (the native install is one binary) and `/plugin install` checks none, so a missing or old one would fail without a word.
@@ -72,8 +72,9 @@ contributors and for agents editing the code: none of these may be removed or ch
 - [`src/transcript.ts:239`](../src/transcript.ts#L239) decode only whole lines: a chunk edge can cut a multi-byte character, so bytes are carried, not text.
 - [`src/transcript.ts:269`](../src/transcript.ts#L269) the first, not the last: when the first request rewrote the context, every later one reads that fresh write and looks like a hit.
 - [`hooks/band.ts:21`](../hooks/band.ts#L21) status.ts imports this module too. Use its functions at call time only: a const of it read while this module loads is not initialised yet.
-- [`hooks/gate.ts:68`](../hooks/gate.ts#L68) a plugin loads one hooks module with one hook per event, so the fork pings (keepalive.ts) and the status line (status.ts) are called from these hooks.
-- [`hooks/gate.ts:84`](../hooks/gate.ts#L84) recorded before next(e): a settings hook beneath may block the prompt, and the person still typed it; awaited, and calls run on one promise chain (a failure never breaks it), so `persons/<id>.json` is single-writer and its promptAt is on disk before the prompt reaches anyone.
+- [`hooks/gate.ts:40`](../hooks/gate.ts#L40) the chain only advances when this settles, and every later prompt waits on it before next(e). The engine may ignore timeoutMs (or $.session.id / $.clock.now may never answer), so the module races the whole write against its own timer: a hung call costs at most PERSON_TIMEOUT_MS, not every later prompt.
+- [`hooks/gate.ts:85`](../hooks/gate.ts#L85) a plugin loads one hooks module with one hook per event, so the fork pings (keepalive.ts) and the status line (status.ts) are called from these hooks.
+- [`hooks/gate.ts:101`](../hooks/gate.ts#L101) recorded before next(e): a settings hook beneath may block the prompt, and the person still typed it; awaited, and calls run on one promise chain (a failure never breaks it), so `persons/<id>.json` is single-writer and its promptAt is on disk before the prompt reaches anyone.
 - [`hooks/keepalive.ts:58`](../hooks/keepalive.ts#L58) not awaited: it resolves only once the turn starts, which is after the calling hook returns.
 - [`hooks/status.ts:87`](../hooks/status.ts#L87) not lastRequestAt: policy reads that as Claude Code's own clock (src/state.ts). cacheAnchorAt is the status line's own, written by Stop and by a fork ping that renewed the cache.
 <!-- /gen:guardrails -->
