@@ -5,7 +5,7 @@
  * before a manual `/compact`, and stops the input just as a typed prompt would be
  * stopped: the menu when a handoff brief waits on a cold cache (`handoff.enabled`),
  * or keeper's own answer to `/cache-keeper:status`. A prompt the engine stamps as
- * the person's own (typed, or via Remote Control) is noted as `personAt`. It runs
+ * the person's own (typed, or via Remote Control) is noted as `personAt` in `persons/<id>.json`. It runs
  * where Claude Code loads the plugin's mod; any failure lets the input through.
  */
 
@@ -23,19 +23,27 @@ const GATE_TIMEOUT_MS = 60_000
 
 const HELD_CHARS = 4000
 
-const PERSON_TIMEOUT_MS = 10_000
+const PERSON_TIMEOUT_MS = 2_000
 
+// The origins the engine stamps as the person's own: Enter at the terminal, or Remote Control.
 const PERSON_ORIGINS: readonly string[] = ['composer', 'bridge']
 
-/** Notes a prompt the engine stamped as the person's own; never throws. */
-export async function recordPerson($: EngineInterface, origin: string, command: string | undefined): Promise<void> {
-  if (!PERSON_ORIGINS.includes(origin)) return
+let personChain: Promise<void> = Promise.resolve()
+
+/** Notes a prompt of any origin, and whether the engine stamped it as the person's own; never throws. */
+export function recordPerson($: EngineInterface, person: boolean, command: string | undefined): Promise<void> {
+  const run = personChain.then(() => writePerson($, person, command))
+  personChain = run
+  return run
+}
+
+async function writePerson($: EngineInterface, person: boolean, command: string | undefined): Promise<void> {
   try {
     const sessionId = await $.session.id()
     const at = await $.clock.now()
     await $.process.run(
       ['node', '--disable-warning=ExperimentalWarning', `${$.plugin.root}/bin/cache-keeper.ts`, 'person'],
-      { stdin: JSON.stringify({ session_id: sessionId, at, origin, ...(command ? { command } : {}) }), timeoutMs: PERSON_TIMEOUT_MS },
+      { stdin: JSON.stringify({ session_id: sessionId, at, person, ...(command ? { command } : {}) }), timeoutMs: PERSON_TIMEOUT_MS },
     )
   } catch {}
 }
@@ -74,9 +82,10 @@ export const register: Register = on => {
   })
 
   // WARNING: recorded before next(e): a settings hook beneath may block the prompt, and the person still typed it;
-  // awaited, so this write lands before the UserPromptSubmit `touch` rewrites the same session file.
+  // awaited, and calls run on one promise chain (a failure never breaks it), so `persons/<id>.json` is single-writer
+  // and its promptAt is on disk before the prompt reaches anyone.
   on('prompt.submit', async ($, e, next) => {
-    await recordPerson($, e.origin?.kind ?? '', e.command?.name)
+    await recordPerson($, PERSON_ORIGINS.includes(e.origin?.kind ?? ''), e.command?.name)
     return next(e)
   })
 

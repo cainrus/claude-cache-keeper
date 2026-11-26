@@ -13,7 +13,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { record } from '../src/commands.ts'
 import { readLedger } from '../src/ledger.ts'
-import { loadSession } from '../src/state.ts'
+import { loadSession, personPath, readJson, type PersonFacts } from '../src/state.ts'
 import { register } from '../hooks/gate.ts'
 import { manualPing } from '../hooks/keepalive.ts'
 import { refresh } from '../hooks/status.ts'
@@ -274,11 +274,13 @@ test('gate: a turn.step result that names a 5-minute write makes the status line
 
 // --- the gate's prompt.submit: who typed ---------------------------------------------
 
-/** Runs the hook; `seen` is personAt as next(e) found it on disk. */
+const personFacts = (home: string) => readJson<PersonFacts>(personPath(home, SID))
+
+/** Runs the hook; `seen` is persons/<id>.json as next(e) found it on disk. */
 async function submit(hooks: Record<string, Handler>, $: unknown, home: string, e: Record<string, unknown>) {
-  const seen: (number | undefined)[] = []
+  const seen: (PersonFacts | undefined)[] = []
   const result = await hooks['prompt.submit']($, { text: 'hi', wait: false, ...e }, async (x: { text: string }) => {
-    seen.push(loadSession(home, SID)?.personAt)
+    seen.push(personFacts(home))
     return { text: x.text }
   })
   return { result, seen }
@@ -291,22 +293,44 @@ test('gate: a prompt the engine stamps as the person\'s own sets personAt and it
     const before = Date.now()
     const { result, seen } = await submit(hooksOf(), $, home, { origin: { kind }, ...(command ? { command: { name: command, args: '' } } : {}) })
     assert.deepEqual(result, { text: 'hi' })
-    assert.ok(seen[0]! >= before, `${kind}: written before next(e)`)
-    const s = loadSession(home, SID)!
-    assert.equal(s.personCommand, command, kind)
+    assert.ok(seen[0]!.personAt! >= before, `${kind}: written before next(e)`)
+    const f = personFacts(home)!
+    assert.equal(f.personCommand, command, kind)
+    assert.equal(f.promptAt, f.personAt, kind)
   }
   assert.deepEqual(calls, ['person', 'person'], 'recorded through the CLI, once per prompt')
 })
 
-test('gate: a peer or a task notification is not the person; nothing is recorded', async () => {
+test('gate: a peer or a task notification still calls the CLI, as not the person; personAt stays', async () => {
   const { home } = session()
   const { $, calls } = fakeEngine(home, HIT)
+  await submit(hooksOf(), $, home, { origin: { kind: 'composer' }, command: { name: 'handoff', args: '' } })
+  const typed = personFacts(home)!
   for (const kind of ['peer', 'peer-send-message', 'task-notification', 'unclassified']) {
     const { result } = await submit(hooksOf(), $, home, { origin: { kind } })
     assert.deepEqual(result, { text: 'hi' })
   }
-  assert.deepEqual(calls, [])
-  assert.equal(loadSession(home, SID)!.personAt, undefined)
+  assert.equal(calls.length, 5)
+  assert.ok(calls.every(c => c === 'person'))
+  const f = personFacts(home)!
+  assert.equal(f.personAt, typed.personAt)
+  assert.equal(f.personCommand, 'handoff')
+  assert.ok(f.promptAt >= typed.promptAt)
+})
+
+test('gate: two overlapping submits (a person, then a peer) keep personAt', async () => {
+  const { home } = session()
+  const { $ } = fakeEngine(home, HIT)
+  const hooks = hooksOf()
+  const [a, b] = await Promise.all([
+    submit(hooks, $, home, { origin: { kind: 'composer' }, command: { name: 'handoff', args: '' } }),
+    submit(hooks, $, home, { origin: { kind: 'peer' } }),
+  ])
+  assert.deepEqual(a.result, { text: 'hi' })
+  assert.deepEqual(b.result, { text: 'hi' })
+  const f = personFacts(home)!
+  assert.ok(f.personAt !== undefined, 'personAt kept')
+  assert.equal(f.personCommand, 'handoff')
 })
 
 test('gate: a failing process run still lets the prompt through unchanged', async () => {
@@ -318,5 +342,5 @@ test('gate: a failing process run still lets the prompt through unchanged', asyn
   const { result, seen } = await submit(hooksOf(), $, home, { origin: { kind: 'composer' }, command: { name: 'handoff', args: '' } })
   assert.deepEqual(result, { text: 'hi' })
   assert.deepEqual(seen, [undefined], 'next(e) ran once')
-  assert.equal(loadSession(home, SID)!.personAt, undefined)
+  assert.equal(personFacts(home), undefined)
 })

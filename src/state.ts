@@ -1,4 +1,4 @@
-/** On-disk state under `$CACHE_KEEPER_HOME`: `sessions/`, `forks/`, `away-budget.json`. */
+/** On-disk state under `$CACHE_KEEPER_HOME`: `sessions/`, `forks/`, `persons/`, `away-budget.json`. */
 
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -12,10 +12,6 @@ export interface SessionState {
   lastTurnEndAt?: number
   /** Epoch ms of the last real (non-wake) prompt. */
   lastHumanAt?: number
-  /** Epoch ms of the last prompt the engine stamped as the person's own (origin `composer` or `bridge`); set by `person`. */
-  personAt?: number
-  /** That prompt's slash command name, without the slash; absent when it had none. */
-  personCommand?: string
   lastPingAt?: number
   ctxTokens: number
   model?: string
@@ -97,6 +93,20 @@ export function safeId(sessionId: string): string {
 
 export function sessionPath(home: string, sessionId: string): string {
   return join(home, 'sessions', `${safeId(sessionId)}.json`)
+}
+
+/** `persons/<id>.json`: written whole by `person`, whose only writer is the mod (awaited per prompt). */
+export interface PersonFacts {
+  /** Epoch ms of the last prompt of any origin. */
+  promptAt: number
+  /** Epoch ms of the last prompt the engine stamped as the person's own (origin `composer` or `bridge`). */
+  personAt?: number
+  /** That prompt's slash command name, without the slash; absent when it had none. */
+  personCommand?: string
+}
+
+export function personPath(home: string, sessionId: string): string {
+  return join(home, 'persons', `${safeId(sessionId)}.json`)
 }
 
 export function newSession(sessionId: string): SessionState {

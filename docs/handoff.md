@@ -35,7 +35,7 @@ no menu. The gate asks keeper at the first model request of such a turn and
 before a manual `/compact`, and stops the input just as a typed prompt would be
 stopped: the menu when a handoff brief waits on a cold cache (`handoff.enabled`),
 or keeper's own answer to `/cache-keeper:status`. A prompt the engine stamps as
-the person's own (typed, or via Remote Control) is noted as `personAt`. It runs
+the person's own (typed, or via Remote Control) is noted as `personAt` in `persons/<id>.json`. It runs
 where Claude Code loads the plugin's mod; any failure lets the input through.
 <!-- /gen:module -->
 

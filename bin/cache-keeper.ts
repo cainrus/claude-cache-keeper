@@ -28,8 +28,9 @@ Hook subcommands (read the hook input JSON on stdin):
   end               SessionEnd: forget the session
   gate              called by the plugin's mod (hooks/gate.ts) before a "!" command, a slash
                     command or a compaction reaches the model; same menu as touch
-  person            called by the plugin's mod (hooks/gate.ts) for a prompt the engine stamped
-                    as the person's own (composer, bridge): sets personAt, personCommand
+  person            called by the plugin's mod (hooks/gate.ts) for every prompt: writes
+                    persons/<id>.json (promptAt; personAt, personCommand when the engine
+                    stamped it as the person's own: composer, bridge)
   arm, fork-wake,   called by the plugin's mod (hooks/keepalive.ts), which sends pings as
   forked,           $.model.fork; each answers one JSON line (see src/fork.ts)
   fork-retry,
