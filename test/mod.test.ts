@@ -271,3 +271,52 @@ test('gate: a turn.step result that names a 5-minute write makes the status line
   assert.ok(five.startsWith(`◉ ${hhmm(now + 5 * MIN)}`), five)
   assert.ok(!five.includes('→~'), 'a 5-minute end has no held end')
 })
+
+// --- the gate's prompt.submit: who typed ---------------------------------------------
+
+/** Runs the hook; `seen` is personAt as next(e) found it on disk. */
+async function submit(hooks: Record<string, Handler>, $: unknown, home: string, e: Record<string, unknown>) {
+  const seen: (number | undefined)[] = []
+  const result = await hooks['prompt.submit']($, { text: 'hi', wait: false, ...e }, async (x: { text: string }) => {
+    seen.push(loadSession(home, SID)?.personAt)
+    return { text: x.text }
+  })
+  return { result, seen }
+}
+
+test('gate: a prompt the engine stamps as the person\'s own sets personAt and its command, before next', async () => {
+  const { home } = session()
+  const { $, calls } = fakeEngine(home, HIT)
+  for (const [kind, command] of [['composer', 'handoff'], ['bridge', undefined]] as const) {
+    const before = Date.now()
+    const { result, seen } = await submit(hooksOf(), $, home, { origin: { kind }, ...(command ? { command: { name: command, args: '' } } : {}) })
+    assert.deepEqual(result, { text: 'hi' })
+    assert.ok(seen[0]! >= before, `${kind}: written before next(e)`)
+    const s = loadSession(home, SID)!
+    assert.equal(s.personCommand, command, kind)
+  }
+  assert.deepEqual(calls, ['person', 'person'], 'recorded through the CLI, once per prompt')
+})
+
+test('gate: a peer or a task notification is not the person; nothing is recorded', async () => {
+  const { home } = session()
+  const { $, calls } = fakeEngine(home, HIT)
+  for (const kind of ['peer', 'peer-send-message', 'task-notification', 'unclassified']) {
+    const { result } = await submit(hooksOf(), $, home, { origin: { kind } })
+    assert.deepEqual(result, { text: 'hi' })
+  }
+  assert.deepEqual(calls, [])
+  assert.equal(loadSession(home, SID)!.personAt, undefined)
+})
+
+test('gate: a failing process run still lets the prompt through unchanged', async () => {
+  const { home } = session()
+  const { $ } = fakeEngine(home, HIT)
+  $.process.run = async () => {
+    throw new Error('spawn failed')
+  }
+  const { result, seen } = await submit(hooksOf(), $, home, { origin: { kind: 'composer' }, command: { name: 'handoff', args: '' } })
+  assert.deepEqual(result, { text: 'hi' })
+  assert.deepEqual(seen, [undefined], 'next(e) ran once')
+  assert.equal(loadSession(home, SID)!.personAt, undefined)
+})

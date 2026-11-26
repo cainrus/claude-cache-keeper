@@ -12,6 +12,10 @@ export interface SessionState {
   lastTurnEndAt?: number
   /** Epoch ms of the last real (non-wake) prompt. */
   lastHumanAt?: number
+  /** Epoch ms of the last prompt the engine stamped as the person's own (origin `composer` or `bridge`); set by `person`. */
+  personAt?: number
+  /** That prompt's slash command name, without the slash; absent when it had none. */
+  personCommand?: string
   lastPingAt?: number
   ctxTokens: number
   model?: string

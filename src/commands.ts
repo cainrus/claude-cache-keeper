@@ -1,4 +1,4 @@
-/** The hook subcommands (record, wake, touch, gate, end): hook input plus an explicit context in, exit code out. */
+/** The hook subcommands (record, wake, touch, gate, person, end): hook input plus an explicit context in, exit code out. */
 
 import type { Config } from './config.ts'
 import { handoffMessage, interceptPrompt, requestHandoff, settleHandoff, wantsHandoff, type HandoffIO } from './handoff.ts'
@@ -35,7 +35,16 @@ export interface HookInput {
   prompt?: string
   /** gate only: the mod is answering a model turn (turn.step), so a Stop will follow. */
   gate_turn?: boolean
+  /** person only: epoch ms the prompt was submitted. */
+  at?: number
+  /** person only: the engine's `e.origin.kind`. */
+  origin?: string
+  /** person only: the prompt's slash command name, without the slash. */
+  command?: string
 }
+
+/** The origins the engine stamps as the person's own: Enter at the terminal, or Remote Control. */
+export const PERSON_ORIGINS: readonly string[] = ['composer', 'bridge']
 
 const GATE_STOP_WINDOW_MS = 30_000
 const PROMPT_STAMP_SLACK_MS = 5_000
@@ -441,6 +450,19 @@ export function touch(input: HookInput, ctx: Ctx, gate = false): number {
 /** The mod's gate for what UserPromptSubmit never sees (`!`, a slash command, a compaction): `touch`'s decision and JSON. */
 export function gate(input: HookInput, ctx: Ctx): number {
   return touch(input, ctx, true)
+}
+
+/** The mod's `prompt.submit`: a prompt the engine stamped as the person's own sets `personAt` and `personCommand`. */
+export function person(input: HookInput, ctx: Ctx): number {
+  const sid = input.session_id
+  if (!sid || !PERSON_ORIGINS.includes(input.origin ?? '')) return 0
+  const { home } = ctx.config
+  const state = loadSession(home, sid) ?? newSession(sid)
+  state.personAt = typeof input.at === 'number' && Number.isFinite(input.at) ? input.at : ctx.now
+  if (typeof input.command === 'string' && input.command !== '') state.personCommand = input.command
+  else delete state.personCommand
+  saveSession(home, state)
+  return 0
 }
 
 /** SessionEnd: drop the session's state; a sleeper still pending finds nothing and exits 0. */

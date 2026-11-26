@@ -3,7 +3,7 @@
 
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { end, gate, record, touch, wake, type Ctx, type HookInput } from '../src/commands.ts'
+import { end, gate, person, record, touch, wake, type Ctx, type HookInput } from '../src/commands.ts'
 import { loadConfig, resolveHome } from '../src/config.ts'
 import { recordError } from '../src/errors.ts'
 import { arm, compactCheck, compacted, compactedStart, forked, forkRetry, forkWake, pingNow, waitEnd, waitStart } from '../src/fork.ts'
@@ -28,6 +28,8 @@ Hook subcommands (read the hook input JSON on stdin):
   end               SessionEnd: forget the session
   gate              called by the plugin's mod (hooks/gate.ts) before a "!" command, a slash
                     command or a compaction reaches the model; same menu as touch
+  person            called by the plugin's mod (hooks/gate.ts) for a prompt the engine stamped
+                    as the person's own (composer, bridge): sets personAt, personCommand
   arm, fork-wake,   called by the plugin's mod (hooks/keepalive.ts), which sends pings as
   forked,           $.model.fork; each answers one JSON line (see src/fork.ts)
   fork-retry,
@@ -70,6 +72,7 @@ const HOOKS: Record<string, (input: HookInput, ctx: Ctx) => number> = {
   touch,
   end,
   gate,
+  person,
   arm: (input, ctx) => arm(input, ctx),
   'fork-wake': forkWake,
   forked,

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { appendFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { DONE_COMMAND, DONE_REPLY, end, isDoneCommand, isWakePrompt, record, touch, TRANSCRIPT_CATCH_UP_MS, wake, WAKE_MESSAGE } from '../src/commands.ts'
+import { DONE_COMMAND, DONE_REPLY, end, isDoneCommand, isWakePrompt, person, record, touch, TRANSCRIPT_CATCH_UP_MS, wake, WAKE_MESSAGE } from '../src/commands.ts'
 import { readLedger } from '../src/ledger.ts'
 import { THRESHOLDS as T } from '../src/policy.ts'
 import { rateFor } from '../src/prices.ts'
@@ -576,4 +576,45 @@ test('record: a first request out of the scan cap is remembered as not found, no
   const s = loadSession(home, SID)!
   assert.equal(s.coldStartTokens, 0)
   assert.equal(s.coldStartUsd, undefined)
+})
+
+// --- person ------------------------------------------------------------------
+
+test('person: a composer prompt sets personAt and personCommand, and leaves every other field', () => {
+  const { home, config } = setup()
+  const before = loadSession(home, SID)!
+  person({ session_id: SID, origin: 'composer', at: T0 + 7_000, command: 'handoff' }, makeCtx(config, T0 + 9_000))
+  const after = loadSession(home, SID)!
+  assert.equal(after.personAt, T0 + 7_000)
+  assert.equal(after.personCommand, 'handoff')
+  const { personAt: _a, personCommand: _c, ...rest } = after
+  assert.deepEqual(rest, before)
+})
+
+test('person: a later prompt with no command clears personCommand; bridge counts as the person', () => {
+  const { home, config } = setup()
+  person({ session_id: SID, origin: 'composer', at: T0 + 1_000, command: 'handoff' }, makeCtx(config, T0 + 1_000))
+  person({ session_id: SID, origin: 'bridge', at: T0 + 2_000 }, makeCtx(config, T0 + 2_000))
+  const s = loadSession(home, SID)!
+  assert.equal(s.personAt, T0 + 2_000)
+  assert.equal(s.personCommand, undefined)
+  assert.ok(!('personCommand' in s))
+})
+
+test('person: a machine origin records nothing; a missing at falls back to the hook clock', () => {
+  const { home, config } = setup()
+  for (const origin of ['peer', 'task-notification', 'sdk', 'unclassified', undefined]) {
+    person({ session_id: SID, origin, at: T0 + 1_000, command: 'x' }, makeCtx(config, T0 + 1_000))
+  }
+  assert.equal(loadSession(home, SID)!.personAt, undefined)
+  person({ session_id: SID, origin: 'composer' }, makeCtx(config, T0 + 3_000))
+  assert.equal(loadSession(home, SID)!.personAt, T0 + 3_000)
+})
+
+test('person: an unknown session gets a fresh record, as touch makes one', () => {
+  const home = tempHome()
+  person({ session_id: 'fresh', origin: 'composer', at: T0 }, makeCtx(configFor(home), T0))
+  const s = loadSession(home, 'fresh')!
+  assert.equal(s.personAt, T0)
+  assert.equal(s.lastHumanAt, undefined, 'lastHumanAt is touch\'s alone')
 })
